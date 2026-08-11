@@ -1,0 +1,9 @@
+import { AppError } from "../../common/error/AppError";
+
+export const UserAlreadyExistsError = new AppError('User already exists', 400);
+
+export const CannotSignUpAsSystemAdmin = new AppError('You cannot sign up as system admin', 403);
+
+export const IncorrectCredentials = new AppError('Incorrect email or password', 401);
+
+export const InvalidOTPError = new AppError('Invalid OTP', 401);
