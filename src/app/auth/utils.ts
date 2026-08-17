@@ -3,6 +3,7 @@ import { SystemRole } from '../user/enums';
 import { env } from '../../common/config/env';
 import jwt, { SignOptions } from 'jsonwebtoken';
 import crypto from 'crypto';
+import { InvalidRefreshTokenError, NotAuthenticated } from './errors';
 
 export async function hashPassword(password: string): Promise<string> {
     return await bcrypt.hash(password, 10);
@@ -26,6 +27,22 @@ export function createRefreshToken(payload: JwtPayload): string {
         expiresIn: Number(env.jwt.refreshExpiresIn),
     };
     return jwt.sign(payload, env.jwt.refreshSecret, options);
+}
+
+export function verifyAccessToken(token: string): JwtPayload {
+    try {
+        return jwt.verify(token, env.jwt.accessSecret) as JwtPayload;
+    } catch {
+        throw NotAuthenticated;
+    }
+}
+
+export function verifyRefreshToken(token: string): JwtPayload {
+    try {
+        return jwt.verify(token, env.jwt.refreshSecret) as JwtPayload;
+    } catch {
+        throw InvalidRefreshTokenError;
+    }
 }
 
 export async function comparePassword(password: string, hashedPassword: string): Promise<boolean> {

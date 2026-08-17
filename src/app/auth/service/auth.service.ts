@@ -1,10 +1,24 @@
 import { ForgotPasswordDTO, LoginDTO, RegisterDTO, ResetPasswordDTO } from "../dto/auth.dto";
-import { findUserByEmail, findUserExistsByEmail, findUserExistsByEmailOrPhone, updateUserPassword } from "../../user/repository/users.repo";
-import { CannotSignUpAsSystemAdmin, IncorrectCredentials, InvalidOTPError, UserAlreadyExistsError } from "../errors";
-import { comparePassword, createAccessToken, createRefreshToken, generateOTP, hashOTP, hashPassword, JwtPayload } from "../utils";
+import { findUserByEmail, findUserById, findUserExistsByEmailOrPhone, updateUserPassword } from "../../user/repository/users.repo";
+import { CannotSignUpAsSystemAdmin, IncorrectCredentials, InvalidOTPError, InvalidRefreshTokenError, UserAlreadyExistsError } from "../errors";
+import { comparePassword, createAccessToken, createRefreshToken, generateOTP, hashOTP, hashPassword, JwtPayload, verifyRefreshToken } from "../utils";
 import { SystemRole } from "../../user/enums";
 import { createUser } from "../../user/repository/users.repo";
 import { createPasswordReset, findPasswordResetByUserId, updatePasswordResetConsumedAt } from "../repository/password-rest.repo";
+import { User } from "../../user/entity/user.entity";
+
+function issueTokens(user: User) {
+  const payload: JwtPayload = {
+    userId: user.id,
+    email: user.email,
+    role: user.systemRole,
+  };
+  return {
+    accessToken: createAccessToken(payload),
+    refreshToken: createRefreshToken(payload),
+  };
+}
+
 export class AuthService {
   register = async ( data: RegisterDTO) => {
 
@@ -36,14 +50,7 @@ export class AuthService {
     });
 
     // 5. Create access token, refresh token
-    const payload = {
-      userId: user.id,
-      email: user.email,
-      role: data.role,
-    };
-
-    const accessToken = createAccessToken(payload);
-    const refreshToken = createRefreshToken(payload);
+    const { accessToken, refreshToken } = issueTokens(user);
 
     // 6. Return tokens, and user data
     return {
@@ -75,13 +82,7 @@ export class AuthService {
       throw IncorrectCredentials;
     }
     // 4. Generate access token, refresh token
-    const payload = {
-      userId: user.id,
-      email: user.email,
-      role: user.systemRole,
-    };
-    const accessToken = createAccessToken(payload);
-    const refreshToken = createRefreshToken(payload);
+    const { accessToken, refreshToken } = issueTokens(user);
     // 5. Return tokens, and user data
     return {
       message: 'Login successful',
@@ -145,6 +146,22 @@ export class AuthService {
 
     // 6. update password reset consumed at
     await updatePasswordResetConsumedAt(passwordReset.id);
+  }
+
+  refreshToken = async (refreshToken: string) => {
+    const decoded = verifyRefreshToken(refreshToken);
+    const user = await findUserById(decoded.userId);
+    if (!user) {
+      throw InvalidRefreshTokenError;
+    }
+
+    return {
+      accessToken: createAccessToken({
+        userId: user.id,
+        email: user.email,
+        role: user.systemRole,
+      }),
+    };
   }
 }
 

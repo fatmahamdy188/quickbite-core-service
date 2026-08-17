@@ -56,7 +56,7 @@ export async function findUserExistsByEmail(email: string): Promise<boolean> {
 } 
 
 export async function createUser(user : Partial<User>): Promise<User> {
-    const row = await db('users').insert({
+    const [row] = await db('users').insert({
         name: user.name,
         email: user.email,
         phone: user.phone,
@@ -73,3 +73,32 @@ export async function updateUserPassword(id: number, passwordHash: string): Prom
     update({ password_hash: passwordHash });
 }
 
+
+export async function findUserExistsByPhone(phone: string, excludeUserId?: number): Promise<boolean> {
+    let query = db('users').where('phone', phone).whereNull('deleted_at');
+    if (excludeUserId !== undefined) {
+        query = query.whereNot('id', excludeUserId);
+    }
+    const row = await query.select('id').first();
+    return Boolean(row);
+}
+
+export async function updateUser(id: number, data: { name?: string; phone?: string }): Promise<User> {
+    const patch: Record<string, unknown> = {
+        updated_at: new Date(),
+    };
+    if (data.name !== undefined) {
+        patch.name = data.name;
+    }
+    if (data.phone !== undefined) {
+        patch.phone = data.phone;
+    }
+
+    const [row] = await db('users')
+        .where('id', id)
+        .whereNull('deleted_at')
+        .update(patch)
+        .returning(USER_COLUMNS);
+
+    return toEntity(row);
+}

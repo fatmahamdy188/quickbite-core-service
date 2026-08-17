@@ -2,18 +2,21 @@ import { validateBody } from "../../../common/validation/validate";
 import { ForgotPasswordDTO, LoginDTO, RegisterDTO, ResetPasswordDTO } from "../dto/auth.dto";
 import { NextFunction, Request, Response } from "express";
 import { authService, AuthService } from "../service/auth.service";
+import { clearAuthCookies, REFRESH_TOKEN_COOKIE, setAccessTokenCookie, setAuthCookies } from "../cookies";
+import { InvalidRefreshTokenError } from "../errors";
 
 export class AuthController {
     constructor(private readonly authService: AuthService) {}
 
     register = async (req: Request, res: Response, next: NextFunction) => {
         try {
-            // 1. Validate request body
             const data = await validateBody(RegisterDTO, req.body);
-            // 2. call service
             const result = await this.authService.register(data);
-            // 3. respond
-            res.status(201).json(result);
+            setAuthCookies(res, result.accessToken, result.refreshToken);
+            res.status(201).json({
+                message: result.message,
+                user: result.user,
+            });
         } catch (err) {
             next(err);
         }
@@ -21,12 +24,13 @@ export class AuthController {
 
     login = async (req: Request, res: Response, next: NextFunction) => {
         try {
-            // 1. Validate request body
             const data = await validateBody(LoginDTO, req.body);
-            // 2. call service
             const result = await this.authService.login(data);
-            // 3. respond
-            res.status(200).json(result);
+            setAuthCookies(res, result.accessToken, result.refreshToken);
+            res.status(200).json({
+                message: result.message,
+                user: result.user,
+            });
         } catch (err) {
             next(err);
         }
@@ -34,11 +38,8 @@ export class AuthController {
 
     forgotPassword = async (req: Request, res: Response, next: NextFunction) => {
         try {
-            // 1. Validate request body
             const data = await validateBody(ForgotPasswordDTO, req.body);
-            // 2. call service
             await this.authService.forgotPassword(data);
-            // 3. respond
             res.status(200).json({ message: 'OTP sent to email' });
         } catch (err) {
             next(err);
@@ -47,12 +48,33 @@ export class AuthController {
     
     resetPassword = async (req: Request, res: Response, next: NextFunction) => {
         try {
-            // 1. Validate request body
             const data = await validateBody(ResetPasswordDTO, req.body);
-            // 2. call service
             await this.authService.resetPassword(data);
-            // 3. respond
+            clearAuthCookies(res);
             res.status(200).json({ message: 'Password reset successfully, please login again' });
+        } catch (err) {
+            next(err);
+        }
+    }
+
+    refreshToken = async (req: Request, res: Response, next: NextFunction) => {
+        try {
+            const refreshToken = req.cookies?.[REFRESH_TOKEN_COOKIE];
+            if (!refreshToken) {
+                throw InvalidRefreshTokenError;
+            }
+            const result = await this.authService.refreshToken(refreshToken);
+            setAccessTokenCookie(res, result.accessToken);
+            res.status(200).json({ message: 'Token refreshed successfully' });
+        } catch (err) {
+            next(err);
+        }
+    }
+
+    logout = async (req: Request, res: Response, next: NextFunction) => {
+        try {
+            clearAuthCookies(res);
+            res.status(200).json({ message: 'Logged out successfully' });
         } catch (err) {
             next(err);
         }
