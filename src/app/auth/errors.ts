@@ -11,3 +11,8 @@ export const InvalidOTPError = new AppError('Invalid OTP', 401);
 export const NotAuthenticated = new AppError('Not authenticated', 403);
 
 export const InvalidRefreshTokenError = new AppError('Invalid refresh token', 401);
+
+export const RestaurantRequiredError = new AppError('Restaurant is required', 400);
+
+export const UnauthorizedError = new AppError('Unauthorized', 403);
+

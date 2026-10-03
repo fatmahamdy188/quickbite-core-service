@@ -1,5 +1,6 @@
-import { IsEmail, MinLength, MaxLength, IsString , IsStrongPassword, IsEnum, IsNotEmpty, Length} from "class-validator";
+import { IsEmail, MinLength, MaxLength, IsString , IsStrongPassword, IsEnum, IsNotEmpty, Length, IsOptional, ValidateNested} from "class-validator";
 import { SystemRole } from "../../user/enums";
+import { Type } from "class-transformer";
 
 export class RegisterDTO {
     @IsEmail()
@@ -26,6 +27,11 @@ export class RegisterDTO {
 
     @IsEnum(SystemRole)
     role!: SystemRole;
+
+    @IsOptional()
+    @ValidateNested()
+    @Type(() => RegisterRestaurantDTO)
+    restaurant?: RegisterRestaurantDTO;
 }
 
 export class LoginDTO {
@@ -59,4 +65,18 @@ export class ResetPasswordDTO {
         message: 'Password must contain at least one uppercase letter, one lowercase letter, one number',
     })
     newPassword!: string;
+}
+
+export class RegisterRestaurantDTO {
+    @IsString()
+    @MinLength(1)
+    name!: string;
+
+    @IsString()
+    @MinLength(1)
+    logoURL!: string;
+
+    @IsString()
+    @MinLength(1)
+    primaryCountry!: string;
 }

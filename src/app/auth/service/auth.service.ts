@@ -1,11 +1,13 @@
 import { ForgotPasswordDTO, LoginDTO, RegisterDTO, ResetPasswordDTO } from "../dto/auth.dto";
 import { findUserByEmail, findUserById, findUserExistsByEmailOrPhone, updateUserPassword } from "../../user/repository/users.repo";
-import { CannotSignUpAsSystemAdmin, IncorrectCredentials, InvalidOTPError, InvalidRefreshTokenError, UserAlreadyExistsError } from "../errors";
+import { CannotSignUpAsSystemAdmin, IncorrectCredentials, InvalidOTPError, InvalidRefreshTokenError, RestaurantRequiredError, UserAlreadyExistsError } from "../errors";
 import { comparePassword, createAccessToken, createRefreshToken, generateOTP, hashOTP, hashPassword, JwtPayload, verifyRefreshToken } from "../utils";
 import { SystemRole } from "../../user/enums";
 import { createUser } from "../../user/repository/users.repo";
 import { createPasswordReset, findPasswordResetByUserId, updatePasswordResetConsumedAt } from "../repository/password-rest.repo";
 import { User } from "../../user/entity/user.entity";
+import { RestaurantService, restaurantService } from "../../restaurant/service/restaurant.service";
+import { db } from "../../../common/knex/knex";
 
 function issueTokens(user: User) {
   const payload: JwtPayload = {
@@ -20,6 +22,7 @@ function issueTokens(user: User) {
 }
 
 export class AuthService {
+
   register = async ( data: RegisterDTO) => {
 
     if (data.role == SystemRole.SYSTEM_ADMIN) {
@@ -39,15 +42,37 @@ export class AuthService {
 
     // 4. Create user
     const now = new Date();
-    const user = await createUser({
-      email: data.email,
-      phone: data.phone,
-      name: data.name,
-      passwordHash: hashedPassword,
-      systemRole: data.role,
-      createdAt: now,
-      updatedAt: now,
-    });
+
+    const trx = await db.transaction();
+    let user;
+    let restaurant;
+    try {
+      user = await createUser({
+        email: data.email,
+        phone: data.phone,
+        name: data.name,
+        passwordHash: hashedPassword,
+        systemRole: data.role,
+        createdAt: now,
+        updatedAt: now,
+      }, trx);
+  
+      // Check if the type of user is restaurant, then call the restaurant service to create the restaurant
+      if (data.role == SystemRole.RESTAURANT_USER) {
+        if (!data.restaurant) {
+          throw RestaurantRequiredError;
+        }
+        restaurant = await restaurantService.create(user.id, data.restaurant, trx);
+  
+      }
+      await trx.commit();
+      
+    } catch (error) {
+      await trx.rollback();
+      throw error;
+    }
+
+
 
     // 5. Create access token, refresh token
     const { accessToken, refreshToken } = issueTokens(user);
@@ -64,6 +89,7 @@ export class AuthService {
         systemRole: user.systemRole,
         createdAt: user.createdAt,
       },
+      restaurant,
     };
   }
 
